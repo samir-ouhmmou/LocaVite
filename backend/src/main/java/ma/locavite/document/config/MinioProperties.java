@@ -6,6 +6,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class MinioProperties {
 
     private String endpoint = "http://localhost:9000";
+    private String publicEndpoint;
     private String accessKey = "locavite";
     private String secretKey = "locavite_dev_password";
     private String bucket = "locavite-documents";
@@ -23,6 +24,14 @@ public class MinioProperties {
 
     public void setEndpoint(String endpoint) {
         this.endpoint = endpoint;
+    }
+
+    public String getPublicEndpoint() {
+        return publicEndpoint;
+    }
+
+    public void setPublicEndpoint(String publicEndpoint) {
+        this.publicEndpoint = publicEndpoint;
     }
 
     public String getAccessKey() {

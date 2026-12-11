@@ -7,6 +7,7 @@
 | Développement | Docker Compose / Spring Boot / Angular | manuel |
 | Staging | Docker Compose sur VPS | push sur `main` |
 | Production | Kubernetes/Helm ou Docker Compose | release approuvée |
+| AWS EC2 | Docker Compose (`docker-compose.aws.yml`) | manuel ou tag `v*` |
 
 ## Déploiement local
 
@@ -71,6 +72,49 @@ curl -fsS http://127.0.0.1/healthz
 - paiement CMI en mode test ;
 - aucun secret dans les variables visibles ;
 - logs sans PII ni tokens.
+
+## Déploiement AWS EC2 (`eu-north-1`)
+
+Une stack complète adaptée à une instance EC2 (`c7i-flex.large`, 2 vCPU / 4 Go RAM) est prête dans :
+
+- Compose : [`infra/docker/docker-compose.aws.yml`](../../infra/docker/docker-compose.aws.yml) (PostgreSQL, Redis, MinIO, ML Service, Backend, Frontend, Edge Nginx)
+- Variables : [`infra/docker/.env.aws.example`](../../infra/docker/.env.aws.example)
+- Nginx Edge : [`infra/nginx/locavite-aws-http.conf`](../../infra/nginx/locavite-aws-http.conf) (HTTP) et [`infra/nginx/locavite-aws-tls.conf`](../../infra/nginx/locavite-aws-tls.conf) (HTTPS TLS)
+- Scripts : [`infra/aws/ec2-bootstrap.sh`](../../infra/aws/ec2-bootstrap.sh), [`infra/aws/deploy-ec2.sh`](../../infra/aws/deploy-ec2.sh), [`infra/aws/setup-ssl.sh`](../../infra/aws/setup-ssl.sh)
+- Workflow GitHub Actions : [`.github/workflows/deploy-aws.yml`](../../.github/workflows/deploy-aws.yml)
+
+### Prérequis Security Group AWS
+
+Ouvrir en entrée (`Inbound rules`) sur le Security Group de l'instance EC2 :
+
+| Port | Protocole | Source | Usage |
+|---|---|---|---|
+| `22` | TCP | Votre IP | Administration SSH |
+| `80` | TCP | `0.0.0.0/0` | HTTP / Frontend / API / ACME Let's Encrypt |
+| `443` | TCP | `0.0.0.0/0` | HTTPS TLS 1.3 (après configuration DNS) |
+
+### Déploiement initial sur l'EC2 (mode build local)
+
+```bash
+# 1. Bootstrap initial (Docker, Compose v2, Swap 2 Go, pare-feu, /opt/locavite)
+sudo bash infra/aws/ec2-bootstrap.sh
+
+# 2. Cloner le dépôt (ou copier dans /opt/locavite) et lancer le déploiement
+git clone https://github.com/Amine-Genin/LocaVite.git /opt/locavite
+cd /opt/locavite
+bash infra/aws/deploy-ec2.sh --build
+```
+
+### Activation HTTPS (avec nom de domaine)
+
+```bash
+bash infra/aws/setup-ssl.sh locavite.ma admin@locavite.ma
+```
+
+### Déploiement automatique via GitHub Actions
+
+Configurer les secrets GitHub (`Settings > Secrets and variables > Actions`) :
+`AWS_EC2_HOST`, `AWS_EC2_USER`, `AWS_EC2_SSH_KEY`, et optionnellement `AWS_EC2_PORT`, puis lancer `Deploy AWS EC2` (`workflow_dispatch`) ou pousser un tag `v*`.
 
 ## Déploiement Kubernetes/Helm
 

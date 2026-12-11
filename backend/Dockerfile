@@ -21,8 +21,8 @@ FROM eclipse-temurin:21-jre-alpine
 LABEL org.opencontainers.image.source="https://github.com/amine-genin/LocaVite"
 LABEL org.opencontainers.image.description="LocaVite Backend Spring Boot application"
 
-# Outils système pour healthcheck et correctifs sécurité OS
-RUN apk update && apk upgrade --no-cache && apk add --no-cache curl tzdata && rm -rf /var/cache/apk/*
+# Outils système pour healthcheck, OCR Tesseract (fr/ar) et correctifs sécurité OS
+RUN apk update && apk upgrade --no-cache && apk add --no-cache curl tzdata tesseract-ocr tesseract-ocr-data-fra tesseract-ocr-data-ara && rm -rf /var/cache/apk/*
 
 # Utilisateur non-root sécurisé
 RUN addgroup -S locavite && adduser -S locavite -G locavite

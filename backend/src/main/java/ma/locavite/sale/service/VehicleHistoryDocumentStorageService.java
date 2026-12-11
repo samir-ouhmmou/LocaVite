@@ -9,6 +9,7 @@ import io.minio.RemoveObjectArgs;
 import io.minio.ServerSideEncryptionS3;
 import io.minio.http.Method;
 import jakarta.annotation.PostConstruct;
+import ma.locavite.document.config.MinioClientSupport;
 import ma.locavite.document.config.MinioProperties;
 import ma.locavite.sale.exception.InvalidVehicleHistoryDocumentException;
 import ma.locavite.sale.exception.VehicleHistoryStorageException;
@@ -105,7 +106,7 @@ public class VehicleHistoryDocumentStorageService {
             return null;
         }
         try {
-            return minioClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            return MinioClientSupport.resolvePresignClient(minioClient, properties).getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET)
                     .bucket(bucket)
                     .object(objectPath)

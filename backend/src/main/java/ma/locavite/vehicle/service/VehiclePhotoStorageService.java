@@ -3,6 +3,7 @@ package ma.locavite.vehicle.service;
 import io.minio.*;
 import io.minio.http.Method;
 import jakarta.annotation.PostConstruct;
+import ma.locavite.document.config.MinioClientSupport;
 import ma.locavite.document.config.MinioProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,7 +64,7 @@ public class VehiclePhotoStorageService {
             return path;
         }
         try {
-            return minioClient.getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
+            return MinioClientSupport.resolvePresignClient(minioClient, properties).getPresignedObjectUrl(GetPresignedObjectUrlArgs.builder()
                     .method(Method.GET)
                     .bucket(bucket)
                     .object(path)
