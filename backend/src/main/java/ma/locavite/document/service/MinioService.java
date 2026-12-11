@@ -4,6 +4,7 @@ import io.minio.*;
 import io.minio.http.Method;
 import io.minio.ServerSideEncryptionS3;
 import jakarta.annotation.PostConstruct;
+import ma.locavite.document.config.MinioClientSupport;
 import ma.locavite.document.config.MinioProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -115,7 +116,7 @@ public class MinioService {
 
     public String getExportPresignedUrl(String path, String filename) {
         try {
-            return minioClient.getPresignedObjectUrl(
+            return MinioClientSupport.resolvePresignClient(minioClient, properties).getPresignedObjectUrl(
                     GetPresignedObjectUrlArgs.builder()
                             .method(Method.GET)
                             .bucket(properties.getExportsBucket())
@@ -149,7 +150,7 @@ public class MinioService {
 
     public String getContractPresignedUrl(String path) {
         try {
-            return minioClient.getPresignedObjectUrl(
+            return MinioClientSupport.resolvePresignClient(minioClient, properties).getPresignedObjectUrl(
                     GetPresignedObjectUrlArgs.builder()
                             .method(Method.GET)
                             .bucket(properties.getContractsBucket())
@@ -203,7 +204,7 @@ public class MinioService {
 
     public String getPresignedUrl(String path, int expiryInSeconds) {
         try {
-            return minioClient.getPresignedObjectUrl(
+            return MinioClientSupport.resolvePresignClient(minioClient, properties).getPresignedObjectUrl(
                     GetPresignedObjectUrlArgs.builder()
                             .method(Method.GET)
                             .bucket(properties.getBucket())
@@ -286,7 +287,7 @@ public class MinioService {
 
     public String getInvoicePresignedUrl(String path) {
         try {
-            return minioClient.getPresignedObjectUrl(
+            return MinioClientSupport.resolvePresignClient(minioClient, properties).getPresignedObjectUrl(
                     GetPresignedObjectUrlArgs.builder()
                             .method(Method.GET)
                             .bucket(properties.getInvoicesBucket())

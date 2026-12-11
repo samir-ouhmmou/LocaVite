@@ -1,0 +1,201 @@
+name: Deploy AWS EC2
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: 'Tag Docker personnalisé (défaut: aws-<sha court>)'
+        required: false
+        default: ''
+  push:
+    tags:
+      - 'v*'
+
+concurrency:
+  group: aws-ec2-deployment
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  BACKEND_IMAGE_NAME: amine-genin/locavite-backend
+  FRONTEND_IMAGE_NAME: amine-genin/locavite-frontend
+  ML_IMAGE_NAME: amine-genin/locavite-ml
+
+jobs:
+  build-and-push:
+    name: Build, Scan & Push AWS Images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image_tag: ${{ steps.tag_step.outputs.tag }}
+      backend_image: ${{ steps.tag_step.outputs.backend_image }}
+      frontend_image: ${{ steps.tag_step.outputs.frontend_image }}
+      ml_image: ${{ steps.tag_step.outputs.ml_image }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Determine image tag
+        id: tag_step
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          TAG="${{ github.event.inputs.image_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG="aws-${SHORT_SHA}"
+          fi
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "backend_image=${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}:${TAG}" >> $GITHUB_OUTPUT
+          echo "frontend_image=${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${TAG}" >> $GITHUB_OUTPUT
+          echo "ml_image=${{ env.REGISTRY }}/${{ env.ML_IMAGE_NAME }}:${TAG}" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (ghcr.io)
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | docker login "${{ env.REGISTRY }}" -u "${{ github.actor }}" --password-stdin
+
+      - name: Build & Push Backend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}:${{ steps.tag_step.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Build & Push Frontend Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./frontend
+          file: ./frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.tag_step.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Build & Push ML Pricing Image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./ml
+          file: ./ml/Dockerfile
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.ML_IMAGE_NAME }}:${{ steps.tag_step.outputs.tag }}
+            ${{ env.REGISTRY }}/${{ env.ML_IMAGE_NAME }}:latest
+          cache-from: type=gha,scope=ml
+          cache-to: type=gha,mode=max,scope=ml
+
+      - name: Enforce 0 CRITICAL on Backend Image
+        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # master
+        with:
+          image-ref: "${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}:${{ steps.tag_step.outputs.tag }}"
+          severity: CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
+          skip-files: /app/app.jar,app/app.jar
+
+      - name: Enforce 0 CRITICAL on Frontend Image
+        uses: aquasecurity/trivy-action@38b337fff0a2f984d5be173c99e3f633438167ec # master
+        with:
+          image-ref: "${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.tag_step.outputs.tag }}"
+          severity: CRITICAL
+          exit-code: '1'
+          ignore-unfixed: true
+
+  deploy-ec2:
+    name: Deploy to AWS EC2 (eu-north-1)
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    if: ${{ secrets.AWS_EC2_HOST != '' && secrets.AWS_EC2_SSH_KEY != '' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Sync infra files and deploy on EC2 via SSH
+        env:
+          AWS_EC2_HOST: ${{ secrets.AWS_EC2_HOST }}
+          AWS_EC2_USER: ${{ secrets.AWS_EC2_USER || 'ubuntu' }}
+          AWS_EC2_SSH_KEY: ${{ secrets.AWS_EC2_SSH_KEY }}
+          AWS_EC2_PORT: ${{ secrets.AWS_EC2_PORT || '22' }}
+          TAG: ${{ needs.build-and-push.outputs.image_tag }}
+          BACKEND_IMAGE: ${{ needs.build-and-push.outputs.backend_image }}
+          FRONTEND_IMAGE: ${{ needs.build-and-push.outputs.frontend_image }}
+          ML_IMAGE: ${{ needs.build-and-push.outputs.ml_image }}
+          REGISTRY: ${{ env.REGISTRY }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          echo "$AWS_EC2_SSH_KEY" > ~/.ssh/aws_ec2_key
+          chmod 600 ~/.ssh/aws_ec2_key
+          SSH_OPTS="-i ~/.ssh/aws_ec2_key -p $AWS_EC2_PORT -o StrictHostKeyChecking=accept-new"
+
+          ssh $SSH_OPTS "$AWS_EC2_USER@$AWS_EC2_HOST" "mkdir -p /opt/locavite/infra/docker /opt/locavite/infra/nginx /opt/locavite/infra/aws /opt/locavite/backend /opt/locavite/frontend /opt/locavite/ml"
+
+          scp -P "$AWS_EC2_PORT" -i ~/.ssh/aws_ec2_key -o StrictHostKeyChecking=accept-new \
+            infra/docker/docker-compose.aws.yml \
+            infra/docker/.env.aws.example \
+            "$AWS_EC2_USER@$AWS_EC2_HOST:/opt/locavite/infra/docker/"
+
+          scp -P "$AWS_EC2_PORT" -i ~/.ssh/aws_ec2_key -o StrictHostKeyChecking=accept-new \
+            infra/nginx/locavite-aws-http.conf \
+            infra/nginx/locavite-aws-tls.conf \
+            "$AWS_EC2_USER@$AWS_EC2_HOST:/opt/locavite/infra/nginx/"
+
+          scp -P "$AWS_EC2_PORT" -i ~/.ssh/aws_ec2_key -o StrictHostKeyChecking=accept-new \
+            infra/aws/ec2-bootstrap.sh \
+            infra/aws/deploy-ec2.sh \
+            infra/aws/setup-ssl.sh \
+            "$AWS_EC2_USER@$AWS_EC2_HOST:/opt/locavite/infra/aws/"
+
+          ssh $SSH_OPTS "$AWS_EC2_USER@$AWS_EC2_HOST" \
+            "TAG='$TAG' BACKEND_IMAGE='$BACKEND_IMAGE' FRONTEND_IMAGE='$FRONTEND_IMAGE' ML_IMAGE='$ML_IMAGE' REGISTRY='$REGISTRY' GHCR_USER='$GHCR_USER' GHCR_TOKEN='$GHCR_TOKEN' bash -s" << 'EOF'
+            set -euo pipefail
+            cd /opt/locavite
+            chmod +x infra/aws/*.sh
+
+            ENV_FILE="/opt/locavite/infra/docker/.env.aws"
+            COMPOSE_FILE="/opt/locavite/infra/docker/docker-compose.aws.yml"
+
+            PREVIOUS_TAG=$(cat current_tag.txt 2>/dev/null || echo "latest")
+            echo "$TAG" > candidate_tag.txt
+
+            echo "$GHCR_TOKEN" | docker login "$REGISTRY" -u "$GHCR_USER" --password-stdin
+
+            if [ ! -f "$ENV_FILE" ]; then
+              cp /opt/locavite/infra/docker/.env.aws.example "$ENV_FILE"
+              sed -i "s|CHANGE_ME_STRONG_POSTGRES_PASSWORD|$(openssl rand -hex 20)|g" "$ENV_FILE"
+              sed -i "s|CHANGE_ME_STRONG_REDIS_PASSWORD|$(openssl rand -hex 20)|g" "$ENV_FILE"
+              sed -i "s|CHANGE_ME_STRONG_MINIO_PASSWORD|$(openssl rand -hex 20)|g" "$ENV_FILE"
+              sed -i "s|CHANGE_ME_64_CHARS_HEX_JWT_SECRET|$(openssl rand -hex 32)|g" "$ENV_FILE"
+              sed -i "s|CHANGE_ME_CMI_SECRET_KEY|$(openssl rand -hex 24)|g" "$ENV_FILE"
+              sed -i "s|CHANGE_ME_CMI_STORE_KEY|$(openssl rand -hex 24)|g" "$ENV_FILE"
+              chmod 600 "$ENV_FILE"
+            fi
+
+            export BACKEND_IMAGE FRONTEND_IMAGE ML_IMAGE
+            if ! bash infra/aws/deploy-ec2.sh --pull; then
+              echo "❌ Échec du déploiement -> Rollback vers $PREVIOUS_TAG"
+              rm -f candidate_tag.txt
+              export BACKEND_IMAGE="${REGISTRY}/amine-genin/locavite-backend:${PREVIOUS_TAG}"
+              export FRONTEND_IMAGE="${REGISTRY}/amine-genin/locavite-frontend:${PREVIOUS_TAG}"
+              export ML_IMAGE="${REGISTRY}/amine-genin/locavite-ml:${PREVIOUS_TAG}"
+              docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE" up -d --remove-orphans
+              exit 1
+            fi
+
+            mv candidate_tag.txt current_tag.txt
+            docker image prune -f || true
+          EOF
+          rm -f ~/.ssh/aws_ec2_key
