@@ -50,7 +50,7 @@ update_env() {
 
 update_env "PUBLIC_BASE_URL" "https://${DOMAIN}"
 update_env "MINIO_PUBLIC_ENDPOINT" "https://${DOMAIN}"
-update_env "SECURITY_CORS_ALLOWED_ORIGINS" "https://${DOMAIN}"
+update_env "SECURITY_CORS_ALLOWED_ORIGINS" "https://${DOMAIN},http://${DOMAIN}"
 update_env "NGINX_CONF_PATH" "../nginx/locavite-aws-tls.conf"
 update_env "SECURITY_REQUIRE_HTTPS" "true"
 update_env "CMI_WEBHOOK_REQUIRE_HTTPS" "true"

@@ -124,9 +124,10 @@ services:
       REDIS_PORT: 6379
       SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD}
       MINIO_ENDPOINT: http://minio:9000
-      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-http://16.192.93.0}
+      MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-${PUBLIC_BASE_URL:-http://16.192.93.0}}
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-locavite}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_SSE_ENABLED: ${MINIO_SSE_ENABLED:-false}
       ML_PRICING_URL: http://ml-service:8000
       ML_PRICING_ENABLED: ${ML_PRICING_ENABLED:-true}
       DEMO_SEED_ENABLED: ${DEMO_SEED_ENABLED:-true}
@@ -136,7 +137,7 @@ services:
       SECURITY_REQUIRE_HTTPS: ${SECURITY_REQUIRE_HTTPS:-false}
       SECURITY_ACTUATOR_REQUIRE_ADMIN: ${SECURITY_ACTUATOR_REQUIRE_ADMIN:-true}
       SECURITY_SWAGGER_PUBLIC: ${SECURITY_SWAGGER_PUBLIC:-false}
-      SECURITY_CORS_ALLOWED_ORIGINS: ${SECURITY_CORS_ALLOWED_ORIGINS:-http://16.192.93.0,http://ec2-16-192-93-0.eu-north-1.compute.amazonaws.com,https://locavite.duckdns.org,https://locavite.ma,https://www.locavite.ma}
+      SECURITY_CORS_ALLOWED_ORIGINS: ${SECURITY_CORS_ALLOWED_ORIGINS:-http://16.192.93.0,http://ec2-16-192-93-0.eu-north-1.compute.amazonaws.com,https://locavite.duckdns.org,http://locavite.duckdns.org,https://locavite.ma,https://www.locavite.ma}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET est obligatoire}
       CMI_MERCHANT_ID: ${CMI_MERCHANT_ID:-locavite_merchant}
       CMI_TERMINAL_ID: ${CMI_TERMINAL_ID:-locavite_term}

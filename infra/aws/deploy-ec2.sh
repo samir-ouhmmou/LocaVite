@@ -64,6 +64,17 @@ if grep -q "CHANGE_ME" "$ENV_FILE"; then
   exit 1
 fi
 
+# 2b. Si TLS est configuré mais que le certificat Let's Encrypt n'existe pas encore, basculer temporairement en HTTP
+if grep -q "NGINX_CONF_PATH=.*locavite-aws-tls.conf" "$ENV_FILE"; then
+  if ! docker run --rm -v locavite_aws_letsencrypt_conf:/etc/letsencrypt alpine test -f /etc/letsencrypt/live/locavite/fullchain.pem >/dev/null 2>&1; then
+    echo "⚠️ Certificat SSL absent dans locavite_aws_letsencrypt_conf : démarrage temporaire en HTTP."
+    echo "   Lancez ensuite : bash infra/aws/setup-ssl.sh locavite.duckdns.org votre@email.com"
+    export NGINX_CONF_PATH="../nginx/locavite-aws-http.conf"
+    export SECURITY_REQUIRE_HTTPS="false"
+    export CMI_WEBHOOK_REQUIRE_HTTPS="false"
+  fi
+fi
+
 # 3. Build ou Pull selon le mode
 if [ "$MODE" = "--pull" ]; then
   echo "=== [1/3] Téléchargement des images Docker ==="

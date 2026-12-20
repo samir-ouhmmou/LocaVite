@@ -209,11 +209,22 @@ public class SecurityConfig {
             if (uri != null && (uri.endsWith("/api/payments/cmi/webhook") || uri.endsWith("/api/payments/cmi/callback"))) {
                 return false;
             }
+            if (uri != null && isStatelessAuthEndpoint(uri)) {
+                return hardeningProperties.getCsrf().isStrictDoubleSubmit()
+                        || request.getHeader(XSRF_HEADER_NAME) != null;
+            }
             if (hardeningProperties.getCsrf().isStrictDoubleSubmit()) {
                 return true;
             }
             return hasCookie(request, XSRF_COOKIE_NAME) || request.getHeader(XSRF_HEADER_NAME) != null;
         };
+    }
+
+    private static boolean isStatelessAuthEndpoint(String uri) {
+        return uri.endsWith("/api/auth/login")
+                || uri.endsWith("/api/auth/register")
+                || uri.endsWith("/api/auth/refresh")
+                || uri.endsWith("/api/auth/logout");
     }
 
     private static boolean hasCookie(HttpServletRequest request, String name) {

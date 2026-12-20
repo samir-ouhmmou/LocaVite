@@ -102,6 +102,14 @@ class SecurityHardeningIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"test@example.com\",\"password\":\"Password123\"}"))
                 .andExpect(status().isForbidden());
+
+        // Requête same-origin sur /api/auth/login portant uniquement un cookie XSRF-TOKEN sans header X-XSRF-TOKEN ne doit pas être bloquée par CSRF (401 car identifiants fictifs)
+        mockMvc.perform(post("/api/auth/login")
+                        .cookie(xsrfCookie)
+                        .header("Origin", "https://locavite.duckdns.org")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"test@example.com\",\"password\":\"Password123\"}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

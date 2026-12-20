@@ -78,6 +78,8 @@ public class SecurityHardeningProperties {
         private List<String> allowedOrigins = new ArrayList<>(List.of(
                 "http://localhost:4200",
                 "http://localhost:80",
+                "https://locavite.duckdns.org",
+                "http://locavite.duckdns.org",
                 "https://locavite.ma",
                 "https://www.locavite.ma",
                 "https://staging.locavite.ma"
